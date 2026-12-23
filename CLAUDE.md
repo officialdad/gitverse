@@ -119,7 +119,7 @@ tests/
 
 ## Release Flow
 
-**Always bump an RC version before creating a PR to main.** The release workflow only triggers auto-deploy when it detects an RC version (e.g. `v0.3.0-rc.0`). On PR merge, it strips the RC suffix, tags stable (`v0.3.0`), and deploys.
+**Bump an RC version before creating a PR to main, unless it is documentation-only or CI-only.** A merge without an RC version does not deploy, so docs-only and CI-only PRs need no bump. The release workflow only triggers auto-deploy when it detects an RC version (e.g. `v0.3.0-rc.0`). On PR merge, it strips the RC suffix, tags stable (`v0.3.0`), and deploys.
 
 ```bash
 # Before opening PR — scan commits for bump type:
