@@ -4,31 +4,33 @@
 
 Gitverse is a realistic, browser-based git sandbox with live DAG visualization. It simulates the full three-area git model (working directory → staging index → committed tree) with a virtual file system, rendered as an interactive SVG graph. Pure sandbox — no tutorials or levels.
 
-**Design spec:** `docs/specs/2026-05-27-gitverse-design.md`
+**Original design spec:** `docs/specs/2026-05-27-gitverse-design.md`. Later redesigns replaced parts of it (deploy target, `sim` command, overlay layout). Where it disagrees with the code, follow the code.
 
 ## Architecture
 
 Three-module separation:
 
 - **Git Engine** (`src/engine/`) — pure TypeScript, zero DOM deps. VFS + git object model + command processor. Testable headless.
-- **Shell** (`src/shell/`) — command routing, file builtins (ls/cat/touch/rm/mv), history, autocomplete, powerlevel10k-style prompt.
-- **Renderer** (`src/ui/`) — Svelte 5 components. SVG graph + terminal UI + file panel. Layered layout with focus toggle.
+- **Shell** (`src/shell/`) — command routing, file builtins, history, autocomplete, powerlevel10k-style prompt.
+- **Renderer** (`src/ui/`) — Svelte 5 components. SVG graph + terminal UI + file panel. File panel on the left, graph above a docked terminal.
 
 Engine emits state → Renderer subscribes. Shell dispatches → Engine processes.
 
 ## Tech Stack
 
-| Layer         | Choice                   | Version        |
-| ------------- | ------------------------ | -------------- |
-| Framework     | Svelte 5                 | 5.55.9         |
-| Language      | TypeScript (strict)      | 6.0.3          |
-| Styling       | UnoCSS                   | 66.7.0         |
-| Visualization | SVG + d3-dag             | 1.2.1          |
-| Build         | Vite                     | 8.0.14         |
-| PWA           | vite-plugin-pwa          | 1.3.0          |
-| Testing       | Vitest + Playwright      | 4.1.7 / 1.60.0 |
-| Deploy        | GitHub Pages             | actions v4     |
-| Storage       | IndexedDB via idb-keyval | 6.2.4          |
+| Layer         | Choice                             |
+| ------------- | ---------------------------------- |
+| Framework     | Svelte 5                           |
+| Language      | TypeScript (strict)                |
+| Styling       | UnoCSS                             |
+| Visualization | SVG, custom layout in `src/graph/` |
+| Build         | Vite                               |
+| PWA           | vite-plugin-pwa                    |
+| Testing       | Vitest + Playwright                |
+| Deploy        | GitHub Pages                       |
+| Storage       | IndexedDB via idb-keyval           |
+
+Versions are pinned in `package.json`.
 
 ## Commands
 
@@ -49,8 +51,7 @@ npm run typecheck        # TypeScript check
 npm run lint             # ESLint
 npm run format           # Prettier
 
-# Deploy (via CI on v* tag push to GitHub Pages)
-# Manual deploy not needed — CI handles it
+# Deploy: CI does it when a PR with an RC version merges (see Release Flow)
 ```
 
 ## Project Structure
@@ -67,7 +68,7 @@ src/
 ├── shell/            # Command routing + builtins
 │   ├── parser.ts     # Input tokenization
 │   ├── router.ts     # Git vs builtin dispatch
-│   ├── builtins.ts   # ls, cat, touch, rm, mv, mkdir, clear, help
+│   ├── builtins.ts   # ls, cat, touch, echo, rm, mv, mkdir, clear, help
 │   ├── history.ts    # Command history
 │   ├── complete.ts   # Tab autocomplete
 │   └── prompt.ts     # Powerlevel10k-style prompt
@@ -80,7 +81,7 @@ src/
 │   ├── CommitDetail.svelte
 │   ├── GithubLink.svelte
 │   └── ResetButton.svelte
-├── graph/            # D3 layout logic
+├── graph/            # DAG layout, flow and viewport math
 ├── store/            # Svelte stores
 │   ├── files.ts      # File-tree model derived from engine state
 │   └── actions.ts    # Command planners for explorer buttons
@@ -98,8 +99,8 @@ tests/
 - **No shell emulation** — terminal handles git commands + minimal file builtins only
 - **Simulated file changes** — no text editing; the explorer's "✎ Simulate changes" button appends a line to tracked files via real `echo >>` commands run through the terminal
 - **Flat + 1 level VFS** — files and one level of directories max
-- **Left-to-right DAG** — mermaid gitGraph style, SVG rendered by Svelte, d3-dag for layout
-- **Layered UI** — graph as background, terminal as semi-transparent overlay, toggle focus
+- **Left-to-right DAG** — mermaid gitGraph style, top-to-bottom on mobile, SVG rendered by Svelte, layout computed in `src/graph/layout.ts`
+- **Docked UI** — graph on top, terminal docked below it, no overlay or focus toggle
 - **Safe keyboard shortcuts only** — skip Ctrl+W/N/T/Q (browser intercepts), use Alt+Backspace for delete-word
 - **Local-only v1** — no remote operations (push/pull/fetch), deferred to v2
 
@@ -112,9 +113,9 @@ tests/
 
 ## CI/CD
 
-- **CI** (`.github/workflows/ci.yml`): lint + typecheck + test on every push/PR
+- **CI** (`.github/workflows/ci.yml`): format check + lint + typecheck + unit tests, plus Playwright e2e, on PRs to main and on pushes to branches with no `/` in the name
 - **Preview** (`.github/workflows/preview.yml`): PR preview deploy to GitHub Pages (`/pr-preview/pr-N/`)
-- **Deploy** (`.github/workflows/deploy.yml`): on PR merge to main, bumps RC → stable, builds, deploys to GitHub Pages
+- **Deploy** (`.github/workflows/deploy.yml`): on PR merge to main with an RC version, bumps RC → stable, builds, deploys to GitHub Pages
 - GitHub Actions pinned to SHA for security
 
 ## Release Flow
@@ -132,6 +133,5 @@ git push --follow-tags
 ## Deployment
 
 - GitHub Pages via `JamesIves/github-pages-deploy-action`
-- PR previews via `rossjrw/pr-preview-action` (deploys to `/pr-preview/pr-N/`)
 - Base path: `/gitverse/` (set in `vite.config.ts`)
 - Requires GitHub Pages enabled on repo (source: `gh-pages` branch)
